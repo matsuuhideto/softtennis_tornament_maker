@@ -1,8 +1,8 @@
 /* ソフトテニス 大会組み合わせ - Service Worker
    VERSION の末尾とファイルの一覧は、build-pwa-tournament.sh が自動で入れる（手で変えない） */
-const VERSION = 'st-draw-app-v5-c68506c1';
+const VERSION = 'st-draw-app-v5-1c89b337';
 const FONTS = 'st-draw-fonts';
-const SHELL = ['./', './index.html', './i18n.js?v=c68506c1', './js/pwa-strings.js?v=c68506c1', './shared/rank.js?v=c68506c1', './js/rank-legacy.js?v=c68506c1', './js/core.js?v=c68506c1', './js/model.js?v=c68506c1', './js/draw.js?v=c68506c1', './js/schedule.js?v=c68506c1', './js/migrate.js?v=c68506c1', './js/store.js?v=c68506c1', './js/print.js?v=c68506c1', './js/ui.js?v=c68506c1', './js/pwa.js?v=c68506c1', './js/main.js?v=c68506c1', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
+const SHELL = ['./', './index.html', './i18n.js?v=1c89b337', './js/pwa-strings.js?v=1c89b337', './shared/rank.js?v=1c89b337', './js/rank-legacy.js?v=1c89b337', './js/core.js?v=1c89b337', './js/model.js?v=1c89b337', './js/draw.js?v=1c89b337', './js/schedule.js?v=1c89b337', './js/migrate.js?v=1c89b337', './js/store.js?v=1c89b337', './js/print.js?v=1c89b337', './js/ui.js?v=1c89b337', './js/pwa.js?v=1c89b337', './js/main.js?v=1c89b337', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 
 // 1組の全ファイルがそろったときだけ、新しい版に切りかえる（新旧のファイルを混ぜない）
 self.addEventListener('install', e => {
@@ -14,6 +14,12 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('st-draw-app-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
+// 保存分が消えていたら（ほかのアプリの古い版が消すことがある）、つながったときに1組まるごと取り直す
+const heal = async () => {
+  const c = await caches.open(VERSION);
+  const hits = await Promise.all(SHELL.map(u => c.match(u)));
+  if (!hits.every(Boolean)) await c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })));
+};
 const saved = req => caches.open(VERSION).then(c => c.match(req));
 self.addEventListener('fetch', e => {
   const req = e.request;
@@ -21,7 +27,9 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   // 画面本体：ネット優先（GitHub Pages の10分間の一時保存は使わず、最新版を確かめる）、つながらなければ保存済みの1組を使う
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req, { cache: 'no-cache' }).catch(() => saved('./index.html').then(r => r || Response.error())));
+    const net = fetch(req, { cache: 'no-cache' });
+    e.waitUntil(net.then(heal).catch(() => {}));
+    e.respondWith(net.catch(() => saved('./index.html').then(r => r || Response.error())));
     return;
   }
   // Google Fonts：保存済みを先に使い、裏で更新（オフラインでも同じ文字で表示）
