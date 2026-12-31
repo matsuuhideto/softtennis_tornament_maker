@@ -95,8 +95,9 @@ function summary(){
   return{html:cards.join(''),text:txt.join('\n')}}
 
 /* ---------- 描画 ---------- */
-function renderHead(){const t=CUR();$('#hTitle').textContent=t.name||T('app.title');document.title=t.name?T('app.titleWith',{name:t.name}):T('app.title');
-  $('#tSel').innerHTML=Object.values(all).sort((a,b)=>b.updated-a.updated).map(x=>`<option value="${esc(x.id)}"${x.id===cur?' selected':''}>${esc(x.name||T('misc.untitled'))}</option>`).join('')}
+function renderHead(){const t=CUR(),sel=$('#tSel');$('#hTitle').textContent=t.name||T('app.title');document.title=t.name?T('app.titleWith',{name:t.name}):T('app.title');
+  const h=Object.values(all).sort((a,b)=>b.updated-a.updated).map(x=>`<option value="${esc(x.id)}"${x.id===cur?' selected':''}>${esc(x.name||T('misc.untitled'))}</option>`).join('');
+  if(!(incoming&&document.activeElement===sel&&sel.value===cur))sel.innerHTML=h}   // 選んでいる途中の一覧は、ほかの端末の変更で閉じない
 // 参加者の状態（大会全体の棄権・失格。tournament_entries.status）
 function renderEntStat(){const t=CUR(),box=$('#entStat');if(!box)return;if(!t.entries.length){box.hidden=true;box.innerHTML='';return}box.hidden=false;
   box.innerHTML=`<summary>${esc(T('ent.title'))}</summary><p class="hint">${esc(T('ent.hint'))}</p><div class="entl">${t.entries.map(e=>`<label><span>${e.entry_no}. ${esc(e.entry_name)}${e.group_no?` <small>${esc(T('sec.group',{g:e.group_no}))}</small>`:''}</span><select data-est="${esc(e.id)}">${['active','retired','disqualified'].map(v=>`<option value="${v}"${(e.status||'active')===v?' selected':''}>${esc(T('opt.estatus.'+v))}</option>`).join('')}</select></label>`).join('')}</div>`}
@@ -201,13 +202,34 @@ function render(){
 // 言語を切りかえたとき（core.js の setLang から呼ばれる）
 function onLang(){fillSetup();render()}
 
+/* ---------- ほかの端末・別の画面で変わったとき（store.js から呼ばれる） ----------
+   入力中の欄、横にずらした表の位置、開いた「計算の過程」、開いている結果入力の窓を守りながら、表示を新しくする */
+let incoming=false,staleForm=false,staleOut=false;
+const focusIn=s=>{const a=document.activeElement;return !!(document.hasFocus()&&a&&a.closest&&a.closest(s)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&!/^(checkbox|radio)$/.test(a.type))};
+// 表を描き直しても、横の位置と開いた欄を元に戻す
+function keepView(f){const q=s=>[...document.querySelectorAll('#out '+s)],x=q('.scroll').map(e=>e.scrollLeft),o=q('details.steps').map(e=>e.open);f();
+  const X=q('.scroll'),O=q('details.steps');if(X.length===x.length)X.forEach((e,i)=>{if(x[i])e.scrollLeft=x[i]});if(O.length===o.length)O.forEach((e,i)=>{if(o[i])e.open=true})}
+function refresh(){incoming=true;try{
+  if(Store.lost!=null){toast(T('toast.goneOther',{name:Store.lost}));Store.lost=null;if(mId)closeModal()}
+  if(focusIn('#form')||focusIn('#entStat'))staleForm=true;else{staleForm=false;fillSetup()}
+  if(focusIn('#out')){staleOut=true;renderHead();return}
+  staleOut=false;keepView(render);checkModal()}finally{incoming=false}}
+document.addEventListener('focusout',()=>setTimeout(()=>{if((staleForm&&!focusIn('#form')&&!focusIn('#entStat'))||(staleOut&&!focusIn('#out')))refresh()},0));
+// 結果を入れている途中に、ほかの端末がその試合を変えたら知らせる。対戦相手が変わったら窓を閉じる
+let mSeen=null;
+const modalKey=()=>{const t=CUR(),m=S&&S.M[mId];return m?[t.id,t.settings.gen,S.res(m.a),S.res(m.b)].join('|'):null};
+const seeModal=()=>{mSeen={k:modalKey(),r:jsn(RES(CUR())[mId])}};
+function checkModal(){if(!mId||mId==='pub'||!mSeen)return;if(modalKey()!==mSeen.k){closeModal();toast(T('toast.changedOther'));return}
+  const r=RES(CUR())[mId];if(jsn(r)===mSeen.r)return;mSeen.r=jsn(r);let p=$('#mOther');if(!p){p=document.createElement('p');p.id='mOther';p.setAttribute('role','alert');$('#dlg h3').after(p)}
+  p.textContent=!r?T('modal.otherClear'):T('modal.other',{s:r.wo?T(r.ret?'res.retShort':'res.woShort'):`${+r.a}-${+r.b}`})}
+
 /* ---------- 結果入力 ---------- */
 let mId=null;
 const slotText=sl=>sl?' · '+T('modal.slot',{c:sl.c+1,time:sl.time}):'';
 function openModal(id){const m=S.M[id];if(!m)return;const x=S.res(m.a),y=S.res(m.b);
   if(!x||!y||x===BYE||y===BYE){toast(T('toast.noOpp'));return}
   mId=id;const t=CUR(),rs=RES(t)[id]||{},A=S.team[x],B=S.team[y],g=t.settings.target,sec=S[m.key];
-  if(teamOf(t))return openTeam(m,A,B,rs,g,sec);
+  seeModal();if(teamOf(t))return openTeam(m,A,B,rs,g,sec);
   const qk=[];for(let k=0;k<g;k++)qk.push(`<button data-q="${g}-${k}">${g}-${k}</button>`);for(let k=g-1;k>=0;k--)qk.push(`<button data-q="${k}-${g}">${k}-${g}</button>`);
   $('#dlg').innerHTML=`<h3>#${m.no} · ${esc(sec.title)}${esc(slotText(S.slot&&S.slot[id]))}</h3>
   <div class="pl"><b>${esc(A.name)}<small>${esc(A.club)}</small></b><input id="sa" type="number" inputmode="numeric" min="0" max="9" value="${rs.wo?'':rs.a??''}" aria-label="${esc(T('modal.gamesOf',{name:A.name}))}"></div>
@@ -246,8 +268,8 @@ function teamCalc(){const TM=teamOf(CUR()),n=TM.bouts.length,nd=need(TM);let wa=
   else msg=T('team.prog',{...v,k:nd-Math.max(wa,wb)});
   $('#tSum').textContent=msg;return{ok,r:{a:wa,b:wb,bouts,gA,gB,...(tg?{tg}:draw?{draw:true}:rep&&wa===wb?{rep,repS:rv}:{})}}}
 $('#dlg').addEventListener('change',e=>{if(e.target.dataset.b!==undefined)teamCalc()});
-function closeModal(){$('#ov').classList.remove('on');mId=null}
-function saveRes(r){const t=CUR();setRes(t,mId,r);touch();closeModal();render()}
+function closeModal(){$('#ov').classList.remove('on');mId=mSeen=null}
+function saveRes(r){const t=CUR();setRes(t,mId,r);touch();closeModal();keepView(render)}
 $('#dlg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.q){const[a,c]=b.dataset.q.split('-').map(Number);if($('#pa')){$('#sa').value=a;$('#sb').value=c;$('#pa').focus();return}saveRes({a,b:c})}
   else if(b.dataset.wo)saveRes({wo:b.dataset.wo});

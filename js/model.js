@@ -61,8 +61,9 @@ const resMemo=new WeakMap();
 function RES(t){const k=t.updated+'|'+t.bouts.length+'|'+t.settings.gen;const c=resMemo.get(t);if(c&&c.k===k)return c.v;
   const v={};for(const b of t.bouts)if(b.gen===t.settings.gen&&!b.deleted_at){const r=resOfBout(b);if(r)v[b.key]=r}resMemo.set(t,{k,v});return v}
 const boutId=(t,key)=>detUUID('st-draw-bout|'+t.id+'|'+t.settings.gen+'|'+key);
+const newBout=(id,key,gen)=>({id,key,gen,stage:null,round:null,slot:null,no:null,entry_a:null,entry_b:null,score:null,score_v:SCORE_V,winner:null,end_reason:null,court:null,scheduled_at:null,played_at:null,deleted_at:null});
 function boutOf(t,key){let b=t.bouts.find(x=>x.key===key&&x.gen===t.settings.gen&&!x.deleted_at);
-  if(!b){b={id:boutId(t,key),key,gen:t.settings.gen,stage:null,round:null,slot:null,no:null,entry_a:null,entry_b:null,score:null,score_v:SCORE_V,winner:null,end_reason:null,court:null,scheduled_at:null,played_at:null,deleted_at:null};t.bouts.push(b)}return b}
+  if(!b){b=newBout(boutId(t,key),key,t.settings.gen);t.bouts.push(b)}return b}
 // 結果を書く（r が null なら消す）。対戦の ID は組み合わせを作り直すまで変わらない
 function setRes(t,key,r){const b=boutOf(t,key),team=!!teamOf(t);b.score=scoreOf(r,team);b.score_v=SCORE_V;b.winner=winnerOf(r);b.end_reason=r?(r.wo?(r.ret?'retired':'default'):'normal'):null;
   b.played_at=r?new Date().toISOString():null;resMemo.delete(t)}
@@ -94,7 +95,7 @@ function toRows(t,teamId){const s=JSON.parse(JSON.stringify(t.settings));const i
       score:b.score||{},score_v:b.score_v||SCORE_V,winner:b.winner,end_reason:b.end_reason||null,court:b.court!=null?String(b.court):null,scheduled_at:b.scheduled_at||null,played_at:b.played_at,deleted_at:b.deleted_at||null}))}}
 
 // 大会の写し（読みこみで同じ大会がすでにあるとき）。大会・参加者・対戦の ID をすべて新しくする
-function cloneTournament(t){const c=JSON.parse(JSON.stringify(t)),map={};c.id=newId();delete c.legacy_id;delete c.sample;c.visibility='private';c.public_consent_at=null;c.public_consent_by=null;
+function cloneTournament(t){const c=JSON.parse(JSON.stringify(t)),map={};c.id=newId();delete c.legacy_id;delete c.sample;delete c.at;c.visibility='private';c.public_consent_at=null;c.public_consent_by=null;
   c.entries.forEach(e=>{const n=newId();map[e.id]=n;e.id=n});const m=x=>x&&map[x]||x;
   if(c.draw){c.draw.order=c.draw.order.map(m);c.draw.groups=(c.draw.groups||[]).map(g=>g.map(m));if(c.draw.rr)c.draw.rr=c.draw.rr.map(m)}
   c.bouts.forEach(b=>{b.entry_a=m(b.entry_a);b.entry_b=m(b.entry_b);b.id=detUUID('st-draw-bout|'+c.id+'|'+b.gen+'|'+b.key)});return c}

@@ -9,6 +9,6 @@ function sample(){const t=newTournament(T('sample.title'));t.sample=true;const s
   syncBouts(t);return t}
 Store.loadLocal();Store.migrate();
 if(!cur||!all[cur]){const t=sample();all[t.id]=t;cur=t.id}
-Store.onChange=()=>{if(!mId){fillSetup();render()}};
+Store.onChange=refresh;
 applyStatic();fillSetup();route();
 Store.start();
