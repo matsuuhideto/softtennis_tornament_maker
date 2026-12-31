@@ -28,9 +28,9 @@ function setStatus(s){const e=$('#status');if(e)e.textContent=s}
 /* ---- 多言語化：画面の文言はすべて i18n.js の辞書から取る（文言をコードに直接書かない） ---- */
 const LANG_KEY=LS+'-lang';
 const DICT=window.I18N||{languages:{ja:'JA'},fallback:'ja',ja:{}};   // 辞書が読めないときの最低限
+// 端末で選んだ言語。まだ選んでいなければ日本語（辞書の fallback）。端末の言語設定には合わせない
 function pickLang(){
  try{const s=localStorage.getItem(LANG_KEY);if(s&&DICT[s]&&DICT.languages[s])return s}catch(e){}
- for(const l of(navigator.languages||[navigator.language||''])){const b=String(l).toLowerCase().split('-')[0];if(DICT[b]&&DICT.languages[b])return b}
  return DICT[DICT.fallback]?DICT.fallback:'ja'}
 let LANG=pickLang();const i18nWarned={};
 // T('キー',{名前:値}) … 辞書の文言の {名前} に値を差し込んで返す。無いキーは日本語→キー名の順で代わりに出す
