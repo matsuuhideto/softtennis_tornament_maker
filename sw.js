@@ -1,8 +1,8 @@
 /* ソフトテニス 大会組み合わせ - Service Worker
    VERSION の末尾とファイルの一覧は、build-pwa-tournament.sh が自動で入れる（手で変えない） */
-const VERSION = 'st-draw-app-v5-1c89b337';
+const VERSION = 'st-draw-app-v5-98609cc2';
 const FONTS = 'st-draw-fonts';
-const SHELL = ['./', './index.html', './i18n.js?v=1c89b337', './js/pwa-strings.js?v=1c89b337', './shared/rank.js?v=1c89b337', './js/rank-legacy.js?v=1c89b337', './js/core.js?v=1c89b337', './js/model.js?v=1c89b337', './js/draw.js?v=1c89b337', './js/schedule.js?v=1c89b337', './js/migrate.js?v=1c89b337', './js/store.js?v=1c89b337', './js/print.js?v=1c89b337', './js/ui.js?v=1c89b337', './js/pwa.js?v=1c89b337', './js/main.js?v=1c89b337', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
+const SHELL = ['./', './index.html', './i18n.js?v=98609cc2', './js/pwa-strings.js?v=98609cc2', './shared/rank.js?v=98609cc2', './js/rank-legacy.js?v=98609cc2', './js/core.js?v=98609cc2', './js/model.js?v=98609cc2', './js/draw.js?v=98609cc2', './js/schedule.js?v=98609cc2', './js/migrate.js?v=98609cc2', './js/store.js?v=98609cc2', './js/print.js?v=98609cc2', './js/ui.js?v=98609cc2', './js/pwa.js?v=98609cc2', './js/main.js?v=98609cc2', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 
 // 1組の全ファイルがそろったときだけ、新しい版に切りかえる（新旧のファイルを混ぜない）
 self.addEventListener('install', e => {

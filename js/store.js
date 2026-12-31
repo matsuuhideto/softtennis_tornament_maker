@@ -46,10 +46,19 @@ const SupabaseDb={
     for(const[tb,b]of[['tournaments',[r.tournament]],['tournament_entries',r.entries],['tournament_bouts',r.bouts]])if(b.length){const x=await fetch(SUPABASE.url+'/rest/v1/'+tb,{method:'POST',headers:this.h(),body:JSON.stringify(b)});if(!x.ok)throw new Error(x.status)}},
   async del(id){const x=await fetch(SUPABASE.url+'/rest/v1/tournaments?id=eq.'+encodeURIComponent(id),{method:'PATCH',headers:this.h(),body:JSON.stringify({deleted_at:new Date().toISOString()})});if(!x.ok)throw new Error(x.status)}};
 
-const Store={mode:'loading',remote:null,queue:new Map(),busy:false,timer:null,onChange:null,
-  loadLocal(){try{const d=JSON.parse(localStorage.getItem(LS)||'null');if(d&&d.all&&typeof d.all==='object'){all=d.all;cur=d.all[d.cur]?d.cur:Object.keys(d.all)[0]||null}}catch(e){all={}}
+const Store={mode:'loading',remote:null,queue:new Map(),busy:false,timer:null,onChange:null,last:null,
+  loadLocal(){let s=null;try{s=localStorage.getItem(LS);const d=JSON.parse(s||'null');if(d&&d.all&&typeof d.all==='object'){all=d.all;cur=d.all[d.cur]?d.cur:Object.keys(d.all)[0]||null}}catch(e){all={};if(s)try{localStorage.setItem(LS+'-broken',s)}catch(e2){}}this.last=s;   // 読めないデータは、上書きする前に控えを残す
     try{JSON.parse(localStorage.getItem(LSQ)||'[]').forEach(e=>{if(Array.isArray(e))this.queue.set(e[0],e[1])})}catch(e){}},
-  saveLocal(){try{localStorage.setItem(LS,JSON.stringify({sv:SCHEMA_V,all,cur}))}catch(e){toast(T('st.noLocal'))}},
+  // 同じ端末の別の画面（タブ）が保存した大会を取りこむ（大会ごとに新しい方を残す。last＝この画面が最後に読んだ・書いた内容）。変わったら true
+  pull(){let s,o,b,ch=false;try{s=localStorage.getItem(LS);if(!s||s===this.last)return false;o=JSON.parse(s).all}catch(e){return false}if(!o||!Object.keys(o).length)return false;
+    try{b=JSON.parse(this.last).all}catch(e){}b=b||{};this.last=s;const up=x=>x&&x.updated||0;
+    for(const id in o){const x=isOldTournament(o[id])?migrateTournament(o[id]):o[id];if(!x||!x.id)continue;const t=all[x.id];if(t?up(x)<=up(t):b[id]&&up(x)<=up(b[id]))continue;
+      if(t){Object.keys(t).forEach(k=>delete t[k]);Object.assign(t,x)}else all[x.id]=x;ch=true}   // 画面がつかんでいる大会は、入れ物を変えずに中身だけ変える
+    for(const id in all)if(!o[id]&&b[id]&&up(all[id])<=up(b[id])){delete all[id];ch=true}   // 別の画面で消した大会（こちらで続きを入れていれば残す）
+    // 触っていないサンプルを表示中なら、別の画面で作った大会に切りかえる
+    const real=Object.values(all).filter(t=>!t.sample).sort((x,y)=>up(y)-up(x));if(real.length&&all[cur]&&all[cur].sample&&!o[cur]){delete all[cur];ch=true}
+    if(!all[cur])cur=real.length?real[0].id:Object.keys(all)[0]||null;return ch},
+  saveLocal(){this.pull();try{const s=JSON.stringify({sv:SCHEMA_V,all,cur});localStorage.setItem(LS,s);this.last=s}catch(e){toast(T('st.noLocal'))}},
   saveQueue(){try{localStorage.setItem(LSQ,JSON.stringify([...this.queue]))}catch(e){}},
   // 古い形を版2に変換（何度実行しても同じ結果）。変換前のデータは LS_BEFORE に残す
   migrate(){const old=Object.values(all).filter(isOldTournament);if(!old.length)return[];
@@ -83,6 +92,7 @@ const Store={mode:'loading',remote:null,queue:new Map(),busy:false,timer:null,on
     const tm=setTimeout(()=>setStatus(T('st.loadFail')),10000);
     try{const{docs,complete}=await this.remote.list();clearTimeout(tm);const have=new Set(docs.map(x=>migrateTournament(x)?.id));
       const ch=this.merge(docs,complete);
+      for(const d of docs){const t=all[migrateTournament(d)?.id];if(t&&!t.sample&&(t.updated||0)>(d.updated||0))this.queue.set(t.id,'put')}   // 端末の方が新しい大会も送る
       if(complete)for(const t of Object.values(all))if(!have.has(t.id)&&!t.sample)this.queue.set(t.id,'put');   // 端末だけにある大会も送る
       this.saveLocal();this.saveQueue();if(ch&&this.onChange)this.onChange();
       if(this.remote.listen)this.remote.listen((list,complete)=>{if(this.merge(list,complete)){this.saveLocal();this.saveQueue();if(this.onChange)this.onChange()}if(!this.queue.size)this.status()});
@@ -94,4 +104,7 @@ Store.linkedMatches=async function(tid){try{return this.remote&&this.remote.link
 Store.userId=function(){return(this.remote&&(this.remote.uid||this.remote.userId))||null};
 // 今の大会を保存する（画面の操作のあとに呼ぶ）
 function touch(){const t=CUR();if(t)Store.put(t)}
+// 別の画面で変わったとき・この画面に戻ったとき（文字の入力中は、大会の一覧だけ新しくする）
+function syncTabs(){if(!Store.pull()||!Store.onChange)return;const a=document.activeElement;if(document.hasFocus()&&a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)){if(a.tagName!=='SELECT')renderHead();return}Store.onChange()}
+addEventListener('storage',e=>{if(e.key===LS)syncTabs()});addEventListener('focus',syncTabs);addEventListener('pageshow',syncTabs);
 addEventListener('online',()=>{Store.status();Store.flush()});addEventListener('offline',()=>Store.status());
