@@ -33,6 +33,19 @@ function parseEntries(txt){return String(txt||'').split(/\r?\n/).map(l=>l.trim()
 function entryRows(txt,team){return parseEntries(txt).map((x,i)=>({id:newId(),entry_no:i+1,entry_name:x.name,affiliation:x.club,
   members:team?[]:x.names,clubs:x.clubs,seed:null,group_no:null,status:'active',legacy_id:null,linked_team_id:null}))}
 
+/* ---- 名前と所属だけを直す（参加者の欄と、いまの組み合わせを見くらべる。参加者の ID・並び・結果は変えない） ----
+   返すもの：null＝同じ／{kind:'count'}＝組の数がちがう／{kind:'order'}＝並びがちがう（行を入れかえた・途中に足した）／{kind:'names',list:[{id,no,from,to}]}＝名前だけ直せる */
+const nameKey=(n,c)=>n+'|'+c;
+function nameDiff(t){if(!t.draw||!t.entries.length)return null;const P=parseEntries(t.settings.entry_text),E=[...t.entries].sort((a,b)=>a.entry_no-b.entry_no);
+  const ks=E.map(e=>nameKey(e.entry_name,e.affiliation||'')),kp=P.map(x=>nameKey(x.name,x.club));
+  if(P.length!==E.length)return{kind:'count'};const at=P.map((x,i)=>i).filter(i=>kp[i]!==ks[i]);if(!at.length)return null;
+  // 直した行が、ほかの行にいる組と同じ名前になったら、並びを変えたとみなす（別の組の結果に付くのを防ぐ）
+  const names=new Set(E.map(e=>e.entry_name));if(at.some(i=>ks.includes(kp[i])||P[i].name!==E[i].entry_name&&names.has(P[i].name)))return{kind:'order'};
+  return{kind:'names',list:at.map(i=>({id:E[i].id,no:i+1,from:E[i],to:P[i]}))}}
+function fixNames(t){const d=nameDiff(t);if(!d||d.kind!=='names')return 0;const team=!!teamOf(t);
+  for(const x of d.list){const e=t.entries.find(y=>y.id===x.id);e.entry_name=x.to.name;e.affiliation=x.to.club;e.members=team?[]:x.to.names;e.clubs=x.to.clubs}
+  planMemo.delete(t);return d.list.length}
+
 /* ---- 組み合わせ（画面の計算が使う形）。entries と draw から作る ---- */
 const planMemo=new WeakMap();
 function PLAN(t){if(!t.draw)return null;const k=t.settings.gen+'|'+t.entries.length;const c=planMemo.get(t);if(c&&c.k===k)return c.v;
@@ -67,6 +80,13 @@ function boutOf(t,key){let b=t.bouts.find(x=>x.key===key&&x.gen===t.settings.gen
 // 結果を書く（r が null なら消す）。対戦の ID は組み合わせを作り直すまで変わらない
 function setRes(t,key,r){const b=boutOf(t,key),team=!!teamOf(t);b.score=scoreOf(r,team);b.score_v=SCORE_V;b.winner=winnerOf(r);b.end_reason=r?(r.wo?(r.ret?'retired':'default'):'normal'):null;
   b.played_at=r?new Date().toISOString():null;resMemo.delete(t)}
+
+/* 利用状況：今月の対戦数（schema.md 7-2 の定義）。月は日本時間で区切る（played_at は世界標準時の文字なので、そのまま比べると月初の朝9時までが前の月になる） */
+const jstMonth=ms=>new Date(ms+9*3600000).toISOString().slice(0,7);
+function usageOf(list,now){const ym=jstMonth(now);let n=0;const ts=new Set();
+  for(const t of list){if(t.sample||t.deleted_at)continue;for(const b of t.bouts){const at=ISO_MS(b.played_at);
+    if(at&&!b.deleted_at&&b.winner&&b.entry_a&&b.entry_b&&(b.end_reason||'normal')!=='default'&&jstMonth(at)===ym){n++;ts.add(t.id)}}}
+  return{n,t:ts.size}}
 
 /* 対戦の段階（stage）の名前。sec.key から決める（docs/data-mapping.md 3章） */
 function stageOf(sec){const k=sec.key;if(sec.prelim)return'prelim:'+sec.gl;if(k==='L')return'league';if(k==='K')return'main';if(k==='F')return sec.kind==='rr'?'final_league':'final';

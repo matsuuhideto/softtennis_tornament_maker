@@ -102,12 +102,8 @@ function renderHead(){const t=CUR(),sel=$('#tSel');$('#hTitle').textContent=t.na
 function renderEntStat(){const t=CUR(),box=$('#entStat');if(!box)return;if(!t.entries.length){box.hidden=true;box.innerHTML='';return}box.hidden=false;
   box.innerHTML=`<summary>${esc(T('ent.title'))}</summary><p class="hint">${esc(T('ent.hint'))}</p><div class="entl">${t.entries.map(e=>`<label><span>${e.entry_no}. ${esc(e.entry_name)}${e.group_no?` <small>${esc(T('sec.group',{g:e.group_no}))}</small>`:''}</span><select data-est="${esc(e.id)}">${['active','retired','disqualified'].map(v=>`<option value="${v}"${(e.status||'active')===v?' selected':''}>${esc(T('opt.estatus.'+v))}</option>`).join('')}</select></label>`).join('')}</div>`}
 document.addEventListener('change',e=>{const id=e.target.dataset&&e.target.dataset.est;if(!id)return;const t=CUR(),en=t.entries.find(x=>x.id===id);if(!en)return;en.status=e.target.value;touch();render()});
-// 利用状況（大会運営の処理件数。schema.md 7-2 の定義と文言）
-function usageNow(){const d=new Date(),ym=d.getFullYear()+'-'+pad2(d.getMonth()+1);let n=0;const ts=new Set();
-  for(const t of Object.values(all)){if(t.sample||t.deleted_at)continue;for(const b of t.bouts){const when=b.played_at||'';
-    if(!b.deleted_at&&b.winner&&b.entry_a&&b.entry_b&&(b.end_reason||'normal')!=='default'&&when.slice(0,7)===ym){n++;ts.add(t.id)}}}
-  return{n,t:ts.size}}
-function renderUsage(){const u=usageNow(),box=$('#usage');if(!box)return;box.innerHTML=`<div class="wrap"><b>${esc(T('usage.title'))}</b> ${esc(T('usage.bouts',{n:u.n}))} <span class="note">${esc(T('usage.tournaments',{n:u.t}))}</span></div>`}
+// 利用状況（大会運営の処理件数。数え方は model.js の usageOf）
+function renderUsage(){const u=usageOf(Object.values(all),Date.now()),box=$('#usage');if(!box)return;box.innerHTML=`<div class="wrap"><b>${esc(T('usage.title'))}</b> ${esc(T('usage.bouts',{n:u.n}))} <span class="note">${esc(T('usage.tournaments',{n:u.t}))}</span></div>`}
 function fillSetup(){const t=CUR(),c=t.settings.cfg;renderEntStat();$('#fTitle').value=t.name;$('#fDate').value=t.held_on||'';$('#fStatus').value=t.status||'draft';$('#fTarget').value=t.settings.target;$('#fEntries').value=t.settings.entry_text;
   document.querySelectorAll('[name=fmt]').forEach(r=>r.checked=r.value===c.format);$('#fGs').value=c.groupSize;$('#fAdv').value=c.advance;$('#fFinal').value=c.finalFmt;
   $('#fR2').value=c.rankFmt[2];$('#fR3').value=c.rankFmt[3];$('#fR4').value=c.rankFmt[4];$('#fThird').checked=c.third;$('#fConsol').checked=c.consol;$('#fAvoid').checked=c.avoid!==false;$('#fDraw').value=c.draw;const tm=c.team||{on:false,bouts:['D','D','D']};document.querySelectorAll('[name=kind]').forEach(r=>r.checked=r.value===(tm.on?'team':'ind'));$('#fBouts').value=tm.bouts.length;$('#fTie').value=tm.tie||'rep';hints()}
@@ -117,7 +113,7 @@ function hints(){const t=CUR(),c=t.settings.cfg,n=parseEntries(t.settings.entry_
   let r='';if(n<2)r=esc(T('rec.few'));else if(n<=5)r=T('rec.small.html',{n,m:n*(n-1)/2});
   else{const g=groupCount(n,+c.groupSize),sz=makeGroups([...Array(n).keys()],+c.groupSize).map(x=>x.length);
     r=T('rec.many.html',{n,ko:n-1,g,sizes:sz.join(T('misc.sep')),rr:n*(n-1)/2})}
-  $('#rec').innerHTML=r;$('#gen').textContent=T(armed?'set.genAgain':'set.gen')}
+  renderNameFix();$('#rec').innerHTML=r;$('#gen').textContent=T(armed?'set.genAgain':'set.gen')}
 function htmlSched(){
   const t=CUR(),{rows,C,sd,left}=schedule(S,CUR()),tm=slotTimes(rows.length,sd),dur=tm.dur;S.slot={};
   rows.forEach((r,s)=>r.forEach((m,c)=>{if(m)S.slot[m.id]={c,time:hm(tm.times[s])}}));
@@ -141,6 +137,10 @@ document.addEventListener('change',e=>{const id=e.target.id;if(!['sCourts','sSta
   const t=CUR(),sd=SD(CUR());if(id==='sCourts')sd.courts=Math.max(1,Math.min(30,+e.target.value||1));if(id==='sStart')sd.start=e.target.value||'09:00';if(id==='sDur')sd.dur=Math.max(1,+e.target.value||20);
   if(id==='sLunch')sd.lunch=e.target.checked;if(id==='sLStart')sd.lStart=e.target.value||'12:00';if(id==='sLDur')sd.lDur=Math.max(0,+e.target.value||0);
   t.settings.sched=sd;touch();render()});
+// 参加者の欄が、いまの組み合わせとちがうときの案内。名前・所属だけなら、結果を残したまま直せる
+function renderNameFix(){const box=$('#nameFix'),d=nameDiff(CUR());box.hidden=!d;if(!d){box.innerHTML='';return}
+  box.innerHTML=d.kind!=='names'?`<p>${esc(T('fix.'+d.kind))}</p>`:`<p>${esc(T('fix.names'))}</p><ul>${d.list.map(x=>`<li>${x.no}. ${esc(withClub(x.from.entry_name,x.from.affiliation))} → <b>${esc(withClub(x.to.name,x.to.club))}</b></li>`).join('')}</ul><button type="button" id="nameGo" class="pri">${esc(T('fix.go'))}</button><p class="hint">${esc(T('fix.hint'))}</p>`}
+$('#nameFix').addEventListener('click',e=>{if(e.target.id!=='nameGo')return;const n=fixNames(CUR());if(!n)return;armed=false;$('#genWarn').hidden=true;touch();hints();keepView(render);toast(T('fix.done',{n}))});
 document.addEventListener('toggle',e=>{if(e.target.id==='schedBox')schedOpen=e.target.open},true);
 /* 失格：その参加者を順位の計算から外す（リーグ戦順位計算と同じ扱い） */
 document.addEventListener('change',e=>{const d=e.target.dataset&&e.target.dataset.dq;if(!d)return;const[key,ps]=d.split(':'),p=+ps,t=CUR();t.settings.dq=t.settings.dq||{};const a=new Set(t.settings.dq[key]||[]);
